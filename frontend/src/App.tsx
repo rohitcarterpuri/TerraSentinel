@@ -44,6 +44,7 @@ export const useAuth = () => useContext(AuthContext);
 function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const isNativeApp = isElectronApp() || isMobileApp();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -57,14 +58,13 @@ function LoginPage() {
   useEffect(() => {
     // Browser deployments are same-origin; only Electron/mobile builds need
     // a manually configured backend URL.
-    const requiresServerUrl = isElectronApp() || isMobileApp();
     const defaultUrl = '/api';
     const saved = getServerUrl();
-    const currentUrl = saved && requiresServerUrl ? `${saved}/api` : defaultUrl;
+    const currentUrl = saved && isNativeApp ? `${saved}/api` : defaultUrl;
     setApiUrl(currentUrl);
     setServerInput(saved || '');
-    setNeedsServer(requiresServerUrl && (!saved || saved.length < 5));
-  }, []);
+    setNeedsServer(isNativeApp && (!saved || saved.length < 5));
+  }, [isNativeApp]);
 
   // In Electron desktop builds, fetch the per-installation demo credentials so
   // the user can log in without knowing the random passwords generated at
@@ -156,7 +156,9 @@ function LoginPage() {
     } catch (err: any) {
       const status = err.response?.status;
       const detail = err.response?.data?.detail;
-      const currentApiUrl = getServerUrl() ? `http://${getServerUrl()}/api` : '/api';
+      const currentApiUrl = isNativeApp && getServerUrl()
+        ? `http://${getServerUrl()}/api`
+        : '/api';
       const isNetworkError = !err.response && (
         status === 0 ||
         status === undefined ||
@@ -168,7 +170,9 @@ function LoginPage() {
       if (status === 401) {
         setError(detail || 'Invalid email or password');
       } else if (isNetworkError) {
-        setError(`Cannot reach backend at ${currentApiUrl}. Check network or set Backend URL in Settings.`);
+        setError(isNativeApp
+          ? `Cannot reach backend at ${currentApiUrl}. Check network or set Backend URL in Settings.`
+          : `Cannot reach backend at ${currentApiUrl}. Please try again or contact the administrator.`);
       } else {
         setError(detail || `Login failed (HTTP ${status || 'error'})`);
       }
@@ -287,7 +291,7 @@ function LoginPage() {
             <p className="text-dark-500 text-xs mt-0.5">North Eastern Region, India</p>
           </div>
           <form onSubmit={handleLogin} className="space-y-4">
-            {needsServer && (
+            {isNativeApp && needsServer && (
               <div className="bg-amber-600/10 border border-amber-600/30 rounded-xl p-3">
                 <p className="text-xs text-amber-400 font-medium">⚠️ Server URL not configured. Set it below before logging in.</p>
               </div>
@@ -295,46 +299,48 @@ function LoginPage() {
             {error && (
               <p className="text-xs text-red-400 bg-red-600/10 border border-red-600/20 rounded-lg px-3 py-2">{error}</p>
             )}
-            <div className={`bg-dark-800/50 border rounded-xl p-3 space-y-2 ${needsServer ? 'border-amber-600/50' : 'border-dark-700'}`}>
-              <div className="flex items-center justify-between">
-                <span className="text-[10px] text-dark-400 font-medium">🌐 Server Connection</span>
-                <span className="text-[10px] text-dark-500">API: {apiUrl}</span>
+            {isNativeApp && (
+              <div className={`bg-dark-800/50 border rounded-xl p-3 space-y-2 ${needsServer ? 'border-amber-600/50' : 'border-dark-700'}`}>
+                <div className="flex items-center justify-between">
+                  <span className="text-[10px] text-dark-400 font-medium">🌐 Server Connection</span>
+                  <span className="text-[10px] text-dark-500">API: {apiUrl}</span>
+                </div>
+                <input
+                  type="text"
+                  value={serverInput}
+                  onChange={(e) => setServerInput(e.target.value)}
+                  placeholder="e.g. 192.168.1.100:8000 or 10.0.2.2:8000"
+                  className="w-full text-xs px-3 py-2 rounded-lg bg-dark-900 border border-dark-600 text-white placeholder-dark-500 focus:outline-none focus:border-green-600/50"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={saveServerUrl}
+                    className="flex-1 py-1.5 rounded-lg bg-green-600/20 text-green-400 text-[11px] font-medium border border-green-600/30 hover:bg-green-600/30"
+                  >
+                    Save & Connect
+                  </button>
+                  <button
+                    type="button"
+                    onClick={detectServer}
+                    disabled={loading}
+                    className="flex-1 py-1.5 rounded-lg bg-blue-600/20 text-blue-400 text-[11px] font-medium border border-blue-600/30 hover:bg-blue-600/30 disabled:opacity-50"
+                  >
+                    Auto-detect
+                  </button>
+                  <button
+                    type="button"
+                    onClick={clearServerUrl}
+                    className="px-3 py-1.5 rounded-lg bg-dark-700 text-dark-400 text-[11px] font-medium border border-dark-600 hover:text-red-400"
+                  >
+                    Clear
+                  </button>
+                </div>
+                <p className="text-[10px] text-dark-500">
+                  Emulator: <span className="text-green-400">10.0.2.2:8000</span> • Physical device: use your PC's LAN IP (e.g. <span className="text-green-400">192.168.1.100:8000</span>)
+                </p>
               </div>
-              <input
-                type="text"
-                value={serverInput}
-                onChange={(e) => setServerInput(e.target.value)}
-                placeholder="e.g. 192.168.1.100:8000 or 10.0.2.2:8000"
-                className="w-full text-xs px-3 py-2 rounded-lg bg-dark-900 border border-dark-600 text-white placeholder-dark-500 focus:outline-none focus:border-green-600/50"
-              />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={saveServerUrl}
-                  className="flex-1 py-1.5 rounded-lg bg-green-600/20 text-green-400 text-[11px] font-medium border border-green-600/30 hover:bg-green-600/30"
-                >
-                  Save & Connect
-                </button>
-                <button
-                  type="button"
-                  onClick={detectServer}
-                  disabled={loading}
-                  className="flex-1 py-1.5 rounded-lg bg-blue-600/20 text-blue-400 text-[11px] font-medium border border-blue-600/30 hover:bg-blue-600/30 disabled:opacity-50"
-                >
-                  Auto-detect
-                </button>
-                <button
-                  type="button"
-                  onClick={clearServerUrl}
-                  className="px-3 py-1.5 rounded-lg bg-dark-700 text-dark-400 text-[11px] font-medium border border-dark-600 hover:text-red-400"
-                >
-                  Clear
-                </button>
-              </div>
-              <p className="text-[10px] text-dark-500">
-                Emulator: <span className="text-green-400">10.0.2.2:8000</span> • Physical device: use your PC's LAN IP (e.g. <span className="text-green-400">192.168.1.100:8000</span>)
-              </p>
-            </div>
+            )}
             <div>
               <label className="text-xs text-dark-400 mb-1 block">{t('emailLabel')}</label>
               <input
@@ -357,7 +363,7 @@ function LoginPage() {
             </div>
             <button
               type="submit"
-              disabled={loading || needsServer}
+              disabled={loading || (isNativeApp && needsServer)}
               className="w-full py-3 rounded-xl bg-gradient-to-r from-green-600 to-emerald-600 text-white font-medium text-sm hover:from-green-500 hover:to-emerald-500 transition-all disabled:opacity-50 flex items-center justify-center gap-2"
             >
               {loading ? (
@@ -369,14 +375,14 @@ function LoginPage() {
                 </>
               )}
             </button>
-            {needsServer && (
+            {isNativeApp && needsServer && (
               <p className="text-[10px] text-amber-400 text-center">Configure server URL above to enable login</p>
             )}
             <div className="flex gap-2">
               <button
                 type="button"
                 onClick={testConnection}
-                disabled={loading || needsServer}
+                disabled={loading || (isNativeApp && needsServer)}
                 className="flex-1 py-2 rounded-xl bg-dark-800 text-dark-300 text-xs font-medium border border-dark-700 hover:text-white hover:border-dark-600 transition-all disabled:opacity-50"
               >
                 Test Login
