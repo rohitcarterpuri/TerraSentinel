@@ -14,8 +14,10 @@ from typing import Dict, List, Set
 
 from dotenv import load_dotenv
 
-# Load backend/.env if present. Safe to call multiple times.
-load_dotenv()
+# Load backend/.env regardless of the directory used to launch Uvicorn.
+# Render and other hosts inject environment variables directly; load_dotenv
+# does not override those values.
+load_dotenv(dotenv_path=os.path.join(os.path.dirname(__file__), "..", ".env"))
 
 logger = logging.getLogger("northstar.config")
 
@@ -86,6 +88,7 @@ class Settings:
         _is_prod = self.environment in _PRODUCTION_NAMES if hasattr(self, "environment") else False
         self.demo_passwords: Dict[str, str] = {}
         _missing = [k for k, v in _raw_passwords.items() if not v]
+        self.missing_demo_passwords = _missing
         if _missing and not _is_prod:
             # Dev/demo mode: use conventional defaults but warn loudly.
             _defaults = {
@@ -165,21 +168,16 @@ class Settings:
                     "Set DATABASE_URL to a PostgreSQL/MySQL URL."
                 )
             if self.enable_demo_users:
+                missing_pw = self.missing_demo_passwords
+                if missing_pw:
+                    raise RuntimeError(
+                        "ENABLE_DEMO_USERS=true in production requires explicit passwords "
+                        f"for: {', '.join(missing_pw)}. Set DEMO_*_PASSWORD variables."
+                    )
                 logger.warning(
                     "ENABLE_DEMO_USERS is true in production. Disable it and use real "
                     "database-backed authentication."
                 )
-                # In production with demo users enabled, all passwords must be
-                # explicitly set via environment variables — no silent defaults.
-                missing_pw = [
-                    k for k, v in self.demo_passwords.items() if not v
-                ]
-                if missing_pw:
-                    raise RuntimeError(
-                        f"ENABLE_DEMO_USERS=true in production but these demo passwords "
-                        f"are not set via environment variables: {', '.join(missing_pw)}. "
-                        f"Set DEMO_ADMIN_PASSWORD, DEMO_FIELD_PASSWORD, etc."
-                    )
             if self.jwt_secret and len(self.jwt_secret) < 32:
                 logger.warning("JWT_SECRET is shorter than 32 characters — use a stronger secret.")
 

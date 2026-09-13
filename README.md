@@ -144,20 +144,12 @@ TerraSentinel addresses all five requirements with a production-grade architectu
 - **npm** 9+ or **pnpm**
 - **Git**
 
-### Option 1: One-Command Setup (Linux/Mac)
+### Option 1: One-Command Setup (Windows)
 
-```bash
-cd GeoShield
-bash deploy.sh
-```
+Double-click `start.bat` in the project root. It creates the backend environment,
+installs dependencies, builds the frontend, and starts the server on port 8000.
 
-This script creates a Python venv, installs all dependencies, builds the frontend, and starts the server on port 8000.
-
-### Option 2: One-Command Setup (Windows)
-
-Double-click `start.bat` in the project root. It performs the same steps as `deploy.sh`.
-
-### Option 3: Manual Setup
+### Option 2: Manual Setup
 
 ```bash
 # 1. Clone the repository
@@ -218,7 +210,29 @@ All configuration is driven by environment variables via a `.env` file in `backe
 | `JWT_EXPIRY_HOURS` | `24` | Token lifetime in hours. |
 | `CORS_ORIGINS` | `http://localhost:5173,http://localhost:8000` | Comma-separated allowed origins. |
 | `LOG_LEVEL` | `INFO` | Python logging level (`DEBUG`, `INFO`, `WARNING`, `ERROR`). |
-| `ENABLE_DEMO_USERS` | `true` | If `true`, seeds 4 demo users on startup. Set to `false` in production. |
+| `ENABLE_DEMO_USERS` | `false` | If `true`, enables the four in-memory demo users. Set to `true` only for an explicitly configured demo deployment. |
+
+### Render deployment
+
+For the current demo deployment, set these Render environment variables explicitly:
+
+```text
+ENVIRONMENT=development
+DATABASE_URL=sqlite:///./geoshield.db
+JWT_SECRET=<generate a unique random secret>
+ENABLE_DEMO_USERS=true
+DEMO_ADMIN_PASSWORD=<strong unique password>
+DEMO_FIELD_PASSWORD=<strong unique password>
+DEMO_DISTRICT_PASSWORD=<strong unique password>
+DEMO_CITIZEN_PASSWORD=<strong unique password>
+```
+
+`ENABLE_DEMO_USERS=true` is required because the current application has no
+database-backed user authentication; setting it to `false` makes every login
+fail with no account available. Do not enable demo users for a real production
+deployment. Instead, keep `ENABLE_DEMO_USERS=false`, use a managed PostgreSQL
+`DATABASE_URL`, and add a database-backed authentication provider before
+exposing the service to users.
 
 ### Example `.env` File
 
@@ -357,9 +371,7 @@ GeoShield/
 ├── API_REFERENCE.md                       # Full API endpoint reference
 ├── GODLY_PROMPT.md                        # Codebase audit & fix prompt
 ├── Dockerfile                             # Docker deployment
-├── docker-compose.yml                     # Docker Compose config
 ├── start.bat                              # Windows one-click launcher
-├── deploy.sh                              # Linux/Mac one-click launcher
 ├── package.json                           # Electron root config
 ├── electron/
 │   ├── main.js                            # Electron main process
@@ -522,19 +534,27 @@ docker build -t geoshield .
 docker run -d -p 8000:8000 --name geoshield geoshield
 ```
 
-The `Dockerfile` uses `python:3.12-slim`, installs Node.js 22, builds the frontend, and serves everything via uvicorn on port 8000.
-
-### Docker Compose
-
-```bash
-docker-compose up -d
-```
-
-Includes health check and volume mapping. See `docker-compose.yml`.
+The `Dockerfile` builds the frontend in a Node 22 stage, installs the pinned
+Python dependencies in `python:3.12-slim`, and serves everything via Uvicorn.
+It honors Render's injected `PORT` value and defaults to port 8000 locally.
 
 ### Railway / Render (Cloud PaaS)
 
-See `DEPLOYMENT_GUIDE.md` for step-by-step instructions. The `Procfile` is Railway-compatible.
+The repository `Dockerfile` is the deployment source of truth. Configure the
+Render service as a Docker web service; it starts Uvicorn on
+`0.0.0.0:${PORT}` and serves the built frontend and API from one process.
+Set Render's health check path to `/health`.
+
+If using a native Python web service instead of Docker, use:
+
+```text
+Build command: pip install -r backend/requirements.txt && cd frontend && npm ci && npm run build
+Start command: cd backend && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+```
+
+For a separate frontend origin, include that exact HTTPS origin in
+`CORS_ORIGINS`. Same-origin Docker deployment does not require an additional
+frontend origin.
 
 ### Electron Desktop Build
 

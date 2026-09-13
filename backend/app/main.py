@@ -12,10 +12,6 @@ from pathlib import Path
 from typing import List
 from contextlib import asynccontextmanager
 
-# Load .env file from backend/ directory if present (for CLI/terminal usage)
-from dotenv import load_dotenv
-load_dotenv()
-
 from app.config import settings
 
 if sys.stdout and hasattr(sys.stdout, "reconfigure"):
@@ -48,6 +44,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.staticfiles import StaticFiles
 from starlette.responses import FileResponse
 from sqlalchemy import text
+from sqlalchemy.orm import Session
 from app.middleware.rate_limiter import create_rate_limiter
 
 from app.database import engine, Base, SessionLocal, get_db
@@ -195,7 +192,7 @@ def init_database():
 
     Uses Alembic Python API for production (PostgreSQL), create_all for local dev (SQLite).
     """
-    database_url = os.getenv("DATABASE_URL", "")
+    database_url = settings.database_url
     if database_url and not database_url.startswith("sqlite"):
         # Production: run Alembic migrations via Python API (not subprocess)
         try:
@@ -298,7 +295,12 @@ except Exception as e:
     logger.warning(f"Database init at import time failed (will retry in lifespan): {e}")
 
 
-FRONTEND_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist"))
+FRONTEND_DIR = os.path.abspath(
+    os.getenv(
+        "FRONTEND_DIR",
+        os.path.join(os.path.dirname(__file__), "..", "..", "frontend", "dist"),
+    )
+)
 
 # --- CORS: environment-driven origin list (from centralized settings) ---
 ALLOWED_ORIGINS = settings.cors_origins
