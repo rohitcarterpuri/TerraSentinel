@@ -5,8 +5,7 @@ import { getCurrentLanguage } from '../i18n/translations';
 export const isElectronApp = () => {
   try {
     return typeof window !== 'undefined' && (
-      (window as any).navigator?.userAgent?.includes('Electron') ||
-      typeof (window as any).require !== 'undefined'
+      (window as any).navigator?.userAgent?.includes('Electron')
     );
   } catch { return false; }
 };

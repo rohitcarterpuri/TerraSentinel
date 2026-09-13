@@ -100,6 +100,7 @@ function LoginPage() {
   };
 
   const clearServerUrl = () => {
+    if (!isNativeApp) return;
     localStorage.removeItem('geoshield_server_url');
     setServerInput('');
     setApiUrl('/api');
@@ -172,7 +173,7 @@ function LoginPage() {
       } else if (isNetworkError) {
         setError(isNativeApp
           ? `Cannot reach backend at ${currentApiUrl}. Check network or set Backend URL in Settings.`
-          : `Cannot reach backend at ${currentApiUrl}. Please try again or contact the administrator.`);
+          : 'Backend unavailable. Please try again or contact the administrator.');
       } else {
         setError(detail || `Login failed (HTTP ${status || 'error'})`);
       }
@@ -512,6 +513,7 @@ function MainLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [activeAlerts, setActiveAlerts] = useState(0);
   const [serverUrl, setServerUrlState] = useState(getServerUrl());
+  const isNativeApp = isElectronApp() || isMobileApp();
   const { user, logout } = useAuth();
 
   // Simulator endpoints are admin-only (server-enforced). Hide the nav entry
@@ -674,7 +676,7 @@ function MainLayout() {
                   )
                 )}
               </div>
-               <div className="space-y-2">
+               {isNativeApp && <div className="space-y-2">
                  <label className="text-[10px] text-dark-500 font-medium">Backend URL</label>
                  <div className="flex gap-1">
                    <input
@@ -691,7 +693,7 @@ function MainLayout() {
                      Save
                    </button>
                  </div>
-               </div>
+               </div>}
              </div>
            ) : (
             <button
