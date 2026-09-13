@@ -2,7 +2,7 @@ import axios from 'axios';
 import { getCurrentLanguage } from '../i18n/translations';
 
 // Detect if running in Electron desktop app
-const isElectron = () => {
+export const isElectronApp = () => {
   try {
     return typeof window !== 'undefined' && (
       (window as any).navigator?.userAgent?.includes('Electron') ||
@@ -35,7 +35,7 @@ let _apiBaseCache: string | null = null;
 const getApiBase = () => {
   if (_apiBaseCache) return _apiBaseCache;
   let base: string;
-  if (isElectron()) {
+  if (isElectronApp()) {
     const savedUrl = localStorage.getItem('geoshield_server_url');
     base = savedUrl ? `http://${normalizeHost(savedUrl)}/api` : 'http://localhost:8000/api';
   } else if (isMobile()) {

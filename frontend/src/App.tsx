@@ -1,7 +1,7 @@
 import { HashRouter as Router, Routes, Route, NavLink, useNavigate } from 'react-router-dom';
 import { useState, useEffect, createContext, useContext, lazy, Suspense } from 'react';
 import { t, setLanguage, getCurrentLanguage, Language, languages } from './i18n/translations';
-import { loginAPI, setStoredToken, clearStoredToken, getStoredToken, getAlertStats, getServerUrl, setServerUrl } from './services/api';
+import { loginAPI, setStoredToken, clearStoredToken, getStoredToken, getAlertStats, getServerUrl, setServerUrl, isElectronApp, isMobileApp } from './services/api';
 import ErrorBoundary from './components/ErrorBoundary';
 import MobileFAB from './components/MobileFAB';
 
@@ -55,20 +55,15 @@ function LoginPage() {
   const [electronCreds, setElectronCreds] = useState<{ email: string; label: string; password: string }[] | null>(null);
 
   useEffect(() => {
-    // When app loads from server.url (Capacitor), use relative /api path
-    const isLoadedFromServer = window.location.port === '8000' || window.location.port === '';
+    // Browser deployments are same-origin; only Electron/mobile builds need
+    // a manually configured backend URL.
+    const requiresServerUrl = isElectronApp() || isMobileApp();
     const defaultUrl = '/api';
     const saved = getServerUrl();
-    const currentUrl = saved && !isLoadedFromServer ? `${saved}/api` : defaultUrl;
+    const currentUrl = saved && requiresServerUrl ? `${saved}/api` : defaultUrl;
     setApiUrl(currentUrl);
     setServerInput(saved || '');
-    // If loaded from server URL directly, no server config needed
-    if (isLoadedFromServer && !saved) {
-      setNeedsServer(false);
-    } else {
-      const needsConfig = !saved || saved.length < 5;
-      setNeedsServer(needsConfig);
-    }
+    setNeedsServer(requiresServerUrl && (!saved || saved.length < 5));
   }, []);
 
   // In Electron desktop builds, fetch the per-installation demo credentials so
@@ -162,11 +157,18 @@ function LoginPage() {
       const status = err.response?.status;
       const detail = err.response?.data?.detail;
       const currentApiUrl = getServerUrl() ? `http://${getServerUrl()}/api` : '/api';
-      const isNetworkError = !err.response || status === 0 || status === undefined || err.code === 'ECONNREFUSED' || err.code === 'ENOTFOUND' || err.code === 'ERR_NETWORK';
-      if (isNetworkError) {
-        setError(`Cannot reach backend at ${currentApiUrl}. Check network or set Backend URL in Settings.`);
-      } else if (status === 401) {
+      const isNetworkError = !err.response && (
+        status === 0 ||
+        status === undefined ||
+        err.code === 'ECONNREFUSED' ||
+        err.code === 'ENOTFOUND' ||
+        err.code === 'ERR_NETWORK' ||
+        err.code === 'ECONNABORTED'
+      );
+      if (status === 401) {
         setError(detail || 'Invalid email or password');
+      } else if (isNetworkError) {
+        setError(`Cannot reach backend at ${currentApiUrl}. Check network or set Backend URL in Settings.`);
       } else {
         setError(detail || `Login failed (HTTP ${status || 'error'})`);
       }
@@ -180,6 +182,7 @@ function LoginPage() {
 
   // Helper: get clean base URL like http://10.5.66.80:8000
   const getBaseUrl = (): string => {
+    if (!isElectronApp() && !isMobileApp()) return '';
     let host = getServerUrl();
     if (!host) return '';
     // Strip any protocol prefix
@@ -210,16 +213,18 @@ function LoginPage() {
     setLoading(true);
     setError('');
     const base = getBaseUrl();
-    if (!base) {
+    const endpoints = base
+      ? [`${base}/health`, `${base}/api/health`]
+      : ['/api/health'];
+    if (!base && (isElectronApp() || isMobileApp())) {
       setError('❌ Enter server IP in Settings first (e.g. 192.168.1.5:8000)');
       setLoading(false);
       return;
     }
-    const endpoints = [`${base}/health`, `${base}/api/health`];
     for (const url of endpoints) {
       try {
         const result = await xhrFetch(url);
-        if (result.contentType.includes('application/json')) {
+        if (result.status >= 200 && result.status < 300 && result.contentType.includes('application/json')) {
           setError(`✅ Backend reachable at ${url}! HTTP ${result.status}`);
           setLoading(false);
           return;
@@ -228,7 +233,9 @@ function LoginPage() {
         continue;
       }
     }
-    setError(`❌ Cannot reach backend at ${base}. Check phone is on same WiFi, no VPN, no AP isolation.`);
+    setError(base
+      ? `❌ Cannot reach backend at ${base}. Check phone is on same WiFi, no VPN, no AP isolation.`
+      : '❌ Cannot reach the TerraSentinel backend at /api/health. Please try again or contact the administrator.');
     setLoading(false);
   };
 
@@ -236,15 +243,14 @@ function LoginPage() {
     setLoading(true);
     setError('');
     const base = getBaseUrl();
-    if (!base) {
+    const endpoints = base
+      ? [`${base}/health`, `${base}/api/health`]
+      : ['/api/health'];
+    if (!base && (isElectronApp() || isMobileApp())) {
       setError('❌ Enter server IP in Settings first (e.g. 192.168.1.5:8000)');
       setLoading(false);
       return;
     }
-    const endpoints = [
-      `${base}/health`,
-      `${base}/api/health`,
-    ];
     const results: string[] = [];
     for (const url of endpoints) {
       try {
