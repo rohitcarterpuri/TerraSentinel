@@ -1,0 +1,69 @@
+# Dependencies
+# NOTE: patterns must be `**/`-prefixed to match nested paths — a bare
+# `node_modules/` only matches the context root and would ship
+# frontend/node_modules/ (hundreds of MB) into the build context.
+**/node_modules/
+**/venv/
+**/.venv/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+**/*.pyd
+**/.pytest_cache/
+**/coverage/
+**/.mypy_cache/
+
+# Git
+.git/
+.gitignore
+
+# Build artifacts (frontend is rebuilt in stage 1)
+frontend/dist/
+frontend/build/
+dist-electron/
+**/*.AppImage
+**/*.apk
+
+# Node.js binary archives
+node-v*-win-x64/
+node-v*-win-x64.zip
+node-v*-linux-x64/
+node-v*.tar.gz
+
+# Logs
+**/*.log
+logs/
+**/server.log
+**/server-start.log
+**/server-error.log
+
+# Database (created at runtime)
+**/*.db
+**/*.sqlite
+**/*.sqlite3
+
+# Environment
+.env
+.env.local
+.env.production
+**/.env
+
+# IDE
+.vscode/
+.idea/
+**/*.swp
+**/*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Docs / analysis artifacts (not needed at runtime)
+*.md
+docs/
+PROJECT_ANALYSIS.html
+Review.md
+
+# Model files (regenerated on first run)
+**/ai_engine/models/*.pkl
+**/ai_engine/models/*.joblib

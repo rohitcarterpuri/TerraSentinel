@@ -1,0 +1,106 @@
+{
+  "appId": "com.geoshield.app",
+  "productName": "TerraSentinel",
+  "copyright": "Copyright © 2026 TerraSentinel",
+  "directories": {
+    "output": "dist-electron"
+  },
+  "asar": true,
+  "files": [
+    "electron/**/*",
+    "frontend/dist/**/*",
+    "branding/**/*",
+    "package.json",
+    "!**/*.map",
+    "!**/node_modules/**/{test,__tests__,tests,example,examples,docs,doc}/**"
+  ],
+  "extraResources": [
+    {
+      "from": "backend",
+      "to": "backend",
+      "filter": [
+        "**/*.py",
+        "**/*.txt",
+        "**/*.pkl",
+        "**/*.joblib",
+        "!**/__pycache__/**",
+        "!**/*.pyc",
+        "!**/tests/**",
+        "!**/venv/**",
+        "!**/.venv/**",
+        "!**/*.db",
+        "!**/*.log",
+        "!**/.env"
+      ]
+    },
+    {
+      "from": "datasets/processed",
+      "to": "datasets/processed",
+      "filter": [
+        "**/*.csv",
+        "**/*.json",
+        "**/*.geojson"
+      ]
+    }
+  ],
+  "linux": {
+    "target": [
+      {
+        "target": "AppImage",
+        "arch": ["x64"]
+      },
+      {
+        "target": "deb",
+        "arch": ["x64"]
+      },
+      {
+        "target": "tar.gz",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "branding/team_logo.png",
+    "category": "Science;Education",
+    "description": "TerraSentinel — landslide risk intelligence and monitoring",
+    "maintainer": "TerraSentinel",
+    "synopsis": "Landslide Monitoring for North Eastern India"
+  },
+  "win": {
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      },
+      {
+        "target": "dir",
+        "arch": ["x64"]
+      }
+    ],
+    "icon": "branding/team_logo.ico",
+    "artifactName": "TerraSentinel-${version}-Setup.${ext}"
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "TerraSentinel",
+    "installerIcon": "branding/team_logo.ico",
+    "uninstallerIcon": "branding/team_logo.ico",
+    "installerHeaderIcon": "branding/team_logo.ico",
+    "deleteAppDataOnUninstall": false,
+    "allowElevation": true,
+    "runAfterFinish": true,
+    "artifactName": "TerraSentinel-${version}-Setup.${ext}"
+  },
+  "mac": {
+    "target": ["dmg"],
+    "icon": "branding/team_logo.png",
+    "category": "public.app-category.education"
+  },
+  "compression": "maximum"
+}

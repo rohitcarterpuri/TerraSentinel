@@ -1,0 +1,21 @@
+{
+  "name": "terrasentinel",
+  "version": "1.0.0",
+  "description": "TerraSentinel - Landslide Risk Intelligence & Monitoring for NER",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "electron .",
+    "build:linux": "electron-builder --linux --config electron-builder.json",
+    "build:win": "electron-builder --win --config electron-builder.json",
+    "build:mac": "electron-builder --mac --config electron-builder.json",
+    "build:all": "electron-builder -wml --config electron-builder.json",
+    "test": "node scripts/run-tests.cjs"
+  },
+  "author": "TerraSentinel",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^33.0.0",
+    "electron-builder": "^25.1.8"
+  },
+  "dependencies": {}
+}

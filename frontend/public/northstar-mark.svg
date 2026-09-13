@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-labelledby="title">
+  <title id="title">TerraSentinel</title>
+  <defs><linearGradient id="n" x1="18" y1="12" x2="110" y2="116" gradientUnits="userSpaceOnUse"><stop stop-color="#8b5cf6"/><stop offset="1" stop-color="#3b82f6"/></linearGradient></defs>
+  <rect width="128" height="128" rx="30" fill="#0b1020"/>
+  <path d="M64 15l10.1 32.9L107 38l-23.2 25.7L106 90l-33.3-8.7L64 113l-8.7-31.7L22 90l22.2-26.3L21 38l32.9 9.9L64 15z" fill="url(#n)"/>
+  <circle cx="64" cy="64" r="9" fill="#f8fafc"/>
+</svg>

@@ -1,0 +1,220 @@
+name: Northstar CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Cancel superseded runs on the same ref — saves runner minutes.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # CI-only secrets. Never reuse these values outside CI.
+  JWT_SECRET: ci-only-secret-not-for-production-use
+  ENABLE_DEMO_USERS: 'true'
+  ENVIRONMENT: development
+  # Disable rate limiting so the test suite's many logins don't trip 429s.
+  RATE_LIMIT_GENERAL: '1000000'
+  RATE_LIMIT_AUTH: '1000000'
+
+jobs:
+  backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Compile all modules (syntax check)
+        run: python -m compileall -q backend/app
+
+      - name: Run test suite
+        run: pytest backend/tests -q
+        working-directory: .
+
+  frontend:
+    name: Frontend Build & Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+        working-directory: frontend
+
+      - name: TypeScript type check
+        run: npx tsc --noEmit
+        working-directory: frontend
+
+      - name: Lint
+        run: npm run lint
+        working-directory: frontend
+
+      - name: Build production bundle
+        run: npm run build
+        working-directory: frontend
+
+      - name: Verify build output
+        run: |
+          test -f dist/index.html && echo "index.html exists"
+          test -d dist/assets && echo "assets directory exists"
+          ls -la dist/
+        working-directory: frontend
+
+  security:
+    name: Security Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: npm audit (blocking on high+)
+        run: npm audit --audit-level=high
+        working-directory: frontend
+
+      - name: pip-audit (advisory)
+        continue-on-error: true
+        run: |
+          pip install pip-audit
+          pip-audit -r backend/requirements.txt --desc on
+
+  integration:
+    name: Integration Test
+    runs-on: ubuntu-latest
+    needs: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install backend deps
+        run: pip install -r backend/requirements.txt
+
+      - name: Build frontend
+        run: npm ci && npm run build
+        working-directory: frontend
+
+      - name: Start server and smoke-test endpoints
+        run: |
+          python -m uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+
+          for i in $(seq 1 30); do
+            curl -sf http://127.0.0.1:8000/api/health >/dev/null && break
+            sleep 2
+          done
+
+          echo "=== Health ==="
+          curl -sf http://127.0.0.1:8000/api/health
+
+          echo "=== Login (demo admin) ==="
+          TOKEN=$(curl -sf -X POST http://127.0.0.1:8000/api/auth/login \
+            -H "Content-Type: application/x-www-form-urlencoded" \
+            --data-urlencode "email=admin@geoshield.gov.in" \
+            --data-urlencode "password=admin123" \
+            | python -c "import sys,json; print(json.load(sys.stdin)['token'])")
+          test -n "$TOKEN" && echo "got token"
+
+          AUTH="Authorization: Bearer $TOKEN"
+
+          echo "=== Stations (authenticated) ==="
+          curl -sf -H "$AUTH" http://127.0.0.1:8000/api/sensors/stations \
+            | python -c "import sys,json; print(f'{len(json.load(sys.stdin))} stations')"
+
+          echo "=== Predict ==="
+          curl -sf -X POST http://127.0.0.1:8000/api/predict \
+            -H "$AUTH" -H "Content-Type: application/json" \
+            -d '{"latitude":27.5,"longitude":91.8}' \
+            | python -c "import sys,json; d=json.load(sys.stdin); print(f'Risk: {d[\"risk_assessment\"][\"risk_score\"]}/100')"
+
+          echo "=== Export GeoJSON ==="
+          curl -sf -H "$AUTH" http://127.0.0.1:8000/api/export/geojson \
+            | python -c "import sys,json; print(f'{len(json.load(sys.stdin)[\"features\"])} features')"
+
+          echo "=== Timeline ==="
+          curl -sf -H "$AUTH" http://127.0.0.1:8000/api/alerts/timeline \
+            | python -c "import sys,json; print(f'{len(json.load(sys.stdin)[\"timeline\"])} entries')"
+
+          echo "=== Unauthenticated request must be rejected ==="
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/api/sensors/stations)
+          test "$CODE" = "401" && echo "401 as expected" || (echo "expected 401, got $CODE"; exit 1)
+
+          echo "=== Frontend served ==="
+          curl -sf http://127.0.0.1:8000/ | head -1
+
+          echo "ALL INTEGRATION TESTS PASSED"
+        working-directory: backend
+
+  docker:
+    name: Docker Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build image (no push)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: false
+          load: true
+          tags: northstar:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Smoke-test the image
+        run: |
+          docker run -d --name northstar-ci -p 8000:8000 \
+            -e JWT_SECRET=ci-only-secret-not-for-production-use \
+            -e ENABLE_DEMO_USERS=true \
+            northstar:ci
+          for i in $(seq 1 40); do
+            curl -sf http://127.0.0.1:8000/api/health && break
+            sleep 3
+          done
+          curl -sf http://127.0.0.1:8000/api/health
+          docker rm -f northstar-ci
