@@ -4,7 +4,6 @@ import {
   Alert as AlertType, TimelineEntry,
 } from '../services/api';
 import { useWebSocket } from '../hooks/useWebSocket';
-import { getServerUrl } from '../services/api';
 import { t } from '../i18n/translations';
 import { useAuth } from '../App';
 import {
@@ -26,9 +25,8 @@ const RISK_STYLES: Record<string, { bg: string; border: string; text: string; ic
 export default function Alerts() {
   const { user } = useAuth();
 
-  const wsUrl = getServerUrl() 
-    ? `ws://${getServerUrl().replace(/^https?:\/\//, '').replace(/:[0-9]+$/, '')}:8000/ws/alerts`
-    : `ws://localhost:8000/ws/alerts`;
+  const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const wsUrl = `${wsProtocol}//${window.location.host}/ws/alerts`;
     
   const { isConnected } = useWebSocket(wsUrl, (data) => {
     // Fix #9: Handle push events directly instead of re-fetching on every message.

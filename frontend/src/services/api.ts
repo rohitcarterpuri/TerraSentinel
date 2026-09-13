@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { getCurrentLanguage } from '../i18n/translations';
 
-// Detect if running in Electron desktop app
+// Detect if running in Electron desktop app for desktop-only conveniences.
 export const isElectronApp = () => {
   try {
     return typeof window !== 'undefined' && (
@@ -10,57 +10,9 @@ export const isElectronApp = () => {
   } catch { return false; }
 };
 
-// Detect if running in mobile app (Capacitor/Cordova or file:// protocol)
-const isMobile = () => {
-  try {
-    if (typeof window === 'undefined') return false;
-    return typeof (window as any).Capacitor !== 'undefined' ||
-           typeof (window as any).cordova !== 'undefined' ||
-           /file:\/\//.test(window.location.href);
-  } catch { return false; }
-};
-
-// For Electron/mobile: use localhost (backend runs locally)
-// For web: use relative URL (same origin)
-const normalizeHost = (h: string): string => {
-  let host = h.replace(/^https?:\/\//, '').replace(/\/+$/, '');
-  if (!host.includes(':')) host += ':8000';
-  return host;
-};
-
-// Cached API base URL — recomputed only when the server URL changes.
-let _apiBaseCache: string | null = null;
-
-const getApiBase = () => {
-  if (_apiBaseCache) return _apiBaseCache;
-  let base: string;
-  if (isElectronApp()) {
-    const savedUrl = localStorage.getItem('geoshield_server_url');
-    base = savedUrl ? `http://${normalizeHost(savedUrl)}/api` : 'http://localhost:8000/api';
-  } else if (isMobile()) {
-    const savedUrl = localStorage.getItem('geoshield_server_url');
-    // Default to localhost — works with adb reverse for USB-connected devices
-    base = savedUrl ? `http://${normalizeHost(savedUrl)}/api` : 'http://localhost:8000/api';
-  } else {
-    base = '/api';
-  }
-  _apiBaseCache = base;
-  return base;
-};
-
-const invalidateApiBase = () => {
-  _apiBaseCache = null;
-};
-
 const api = axios.create({
+  baseURL: '/api',
   timeout: 20000,
-});
-
-// Dynamically set baseURL on every request so saved server URL changes
-// take effect without requiring a full page reload.
-api.interceptors.request.use((config) => {
-  config.baseURL = getApiBase();
-  return config;
 });
 
 // FIX QA-006: The original file had TWO response interceptors both handling
@@ -69,19 +21,6 @@ api.interceptors.request.use((config) => {
 // fired in sequence on every 401, causing a redirect-then-reload loop.
 // The first interceptor has been removed; the single authoritative 401 handler
 // now lives below, co-located with the token-refresh interceptor.
-
-// Allow mobile app to change server URL
-export const setServerUrl = (url: string) => {
-  localStorage.setItem('geoshield_server_url', url);
-  invalidateApiBase();
-  window.location.reload();
-};
-
-export const getServerUrl = () => {
-  return localStorage.getItem('geoshield_server_url') || '';
-};
-
-export const isMobileApp = isMobile;
 
 // --- JWT token management ---
 const TOKEN_KEY = 'geoshield_token';
@@ -137,7 +76,7 @@ async function refreshTokenIfNeeded(): Promise<string | null> {
     isRefreshing = true;
     refreshPromise = (async () => {
       try {
-        const res = await axios.post(`${getApiBase()}/auth/refresh`, {}, {
+        const res = await axios.post('/api/auth/refresh', {}, {
           headers: { Authorization: `Bearer ${token}` },
           timeout: 10000,
         });
